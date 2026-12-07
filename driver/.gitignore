@@ -1,0 +1,38 @@
+# 빌드 결과물 및 커널 모듈
+*.o
+*.ko
+*.ko.cmd
+*.o.cmd
+*.mod
+*.mod.c
+*.mod.cmd
+*.symvers
+*.order
+
+# 숨김 임시 파일 및 빌드 아티팩트
+.*.cmd
+.*.d
+.tmp_versions/
+.cache.mk
+
+# 빌드 디렉터리 (Out-of-tree 빌드 시)
+build/
+out/
+
+# 패치 및 백업 파일
+*.orig
+*.rej
+*~
+*.bak
+*.swp
+
+# Ctags / Cscope / IDE 인덱스 파일
+tags
+TAGS
+cscope.*
+GPATH
+GRTAGS
+GTAGS
+.vscode/
+.idea/
+compile_commands.json
