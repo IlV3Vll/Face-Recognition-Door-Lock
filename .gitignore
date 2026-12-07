@@ -12,8 +12,10 @@ build/
 *.zip
 *.tgz
 
-.vscode/
+.vscode/*
 .idea/
 *.swp
 *~
 .DS_Store
+
+!.vscode/c_cpp_properties.json
