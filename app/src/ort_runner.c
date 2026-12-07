@@ -147,6 +147,105 @@ int ort_runner_run(struct ort_context *ctx,
 	return ret;
 }
 
+int ort_runner_run_multi(struct ort_context *ctx,
+			 const struct ort_tensor_io *inputs, size_t num_inputs,
+			 struct ort_tensor_io *outputs, size_t num_outputs)
+{
+	struct ort_priv *priv;
+	const OrtApi *api;
+	OrtValue **in_tensors = NULL;
+	OrtValue **out_tensors = NULL;
+	const char **in_names = NULL;
+	const char **out_names = NULL;
+	size_t i;
+	int ret = 0;
+
+	if (!ctx || !ctx->priv || !inputs || !outputs ||
+	    num_inputs == 0 || num_outputs == 0)
+		return -EINVAL;
+
+	priv = ctx->priv;
+	api = priv->api;
+
+	in_tensors  = calloc(num_inputs, sizeof(OrtValue *));
+	out_tensors = calloc(num_outputs, sizeof(OrtValue *));
+	in_names    = calloc(num_inputs, sizeof(const char *));
+	out_names   = calloc(num_outputs, sizeof(const char *));
+	if (!in_tensors || !out_tensors || !in_names || !out_names) {
+		ret = -ENOMEM;
+		goto out_free_arrays;
+	}
+
+	/* 1. 입력 텐서 배열 생성 */
+	for (i = 0; i < num_inputs; i++) {
+		size_t cnt = inputs[i].elem_count;
+		if (cnt == 0) {
+			size_t d;
+			cnt = 1;
+			for (d = 0; d < inputs[i].shape_len; d++)
+				cnt *= (size_t)inputs[i].shape[d];
+		}
+
+		in_names[i] = inputs[i].name;
+		ret = check_ort_status(api,
+				       api->CreateTensorWithDataAsOrtValue(
+					       priv->mem_info,
+					       (void *)inputs[i].data,
+					       cnt * sizeof(float),
+					       inputs[i].shape,
+					       inputs[i].shape_len,
+					       ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT,
+					       &in_tensors[i]));
+		if (ret)
+			goto out_release_tensors;
+	}
+
+	for (i = 0; i < num_outputs; i++)
+		out_names[i] = outputs[i].name;
+
+	/* 2. 추론 실행 */
+	ret = check_ort_status(api,
+			       api->Run(priv->session, NULL,
+					in_names,
+					(const OrtValue * const *)in_tensors,
+					num_inputs,
+					out_names, num_outputs,
+					out_tensors));
+	if (ret)
+		goto out_release_tensors;
+
+	/* 3. 출력 텐서 데이터를 호출부 버퍼로 복사 */
+	for (i = 0; i < num_outputs; i++) {
+		float *out_ptr = NULL;
+		ret = check_ort_status(api,
+				       api->GetTensorMutableData(out_tensors[i],
+								 (void **)&out_ptr));
+		if (ret)
+			goto out_release_tensors;
+
+		if (out_ptr && outputs[i].data && outputs[i].elem_count > 0)
+			memcpy(outputs[i].data, out_ptr,
+			       outputs[i].elem_count * sizeof(float));
+	}
+
+out_release_tensors:
+	for (i = 0; i < num_inputs; i++) {
+		if (in_tensors[i])
+			api->ReleaseValue(in_tensors[i]);
+	}
+	for (i = 0; i < num_outputs; i++) {
+		if (out_tensors[i])
+			api->ReleaseValue(out_tensors[i]);
+	}
+
+out_free_arrays:
+	free(out_names);
+	free(in_names);
+	free(out_tensors);
+	free(in_tensors);
+	return ret;
+}
+
 void ort_runner_cleanup(struct ort_context *ctx)
 {
 	struct ort_priv *priv;
