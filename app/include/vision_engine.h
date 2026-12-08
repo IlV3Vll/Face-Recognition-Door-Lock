@@ -25,8 +25,16 @@ struct img_roi {
 	int h;
 };
 
+#define MAX_DETECT_FACES 32
+
+struct face_box {
+	float x, y, w, h;
+	float score;
+	float landmarks[10];
+};
+
 struct vision_result {
-	float *scores;
+	struct face_box faces[MAX_DETECT_FACES];
 	int count;
 };
 
