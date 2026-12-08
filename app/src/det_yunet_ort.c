@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "ve_yunet_ort.h"
+#include "det_yunet_ort.h"
 #include "ort_runner.h"
 #include "img_prep.h"
 
@@ -26,17 +26,17 @@ struct yunet_priv {
 	float *kps[3];
 };
 
-static int ve_yunet_ort_init(struct vision_engine *eng, const char *model_path);
-static int ve_yunet_ort_run(struct vision_engine *eng,
+static int det_yunet_ort_init(struct face_detector *det, const char *model_path);
+static int det_yunet_ort_run(struct face_detector *det,
 			    const struct img_frame *frame,
 			    const struct img_roi *crop,
-			    struct vision_result *out);
-static void ve_yunet_ort_cleanup(struct vision_engine *eng);
+			    struct detect_result *out);
+static void det_yunet_ort_cleanup(struct face_detector *det);
 
-const struct vision_engine_ops ve_yunet_ort_ops = {
-	.init    = ve_yunet_ort_init,
-	.run     = ve_yunet_ort_run,
-	.cleanup = ve_yunet_ort_cleanup,
+const struct face_detector_ops det_yunet_ort_ops = {
+	.init    = det_yunet_ort_init,
+	.detect     = det_yunet_ort_run,
+	.cleanup = det_yunet_ort_cleanup,
 };
 
 static int cmp_face_score(const void *a, const void *b)
@@ -58,7 +58,7 @@ static float calc_iou(const struct face_box *a, const struct face_box *b)
 	return inter / (area_a + area_b - inter + 1e-6f);
 }
 
-static int ve_yunet_ort_init(struct vision_engine *eng, const char *model_path)
+static int det_yunet_ort_init(struct face_detector *det, const char *model_path)
 {
 	struct yunet_priv *priv;
 	int i, ret;
@@ -89,16 +89,16 @@ static int ve_yunet_ort_init(struct vision_engine *eng, const char *model_path)
 		return ret;
 	}
 
-	eng->priv = priv;
+	det->priv = priv;
 	return 0;
 }
 
-static int ve_yunet_ort_run(struct vision_engine *eng,
+static int det_yunet_ort_run(struct face_detector *det,
 			    const struct img_frame *frame,
 			    const struct img_roi *crop,
-			    struct vision_result *out)
+			    struct detect_result *out)
 {
-	struct yunet_priv *priv = eng->priv;
+	struct yunet_priv *priv = det->priv;
 	int64_t in_shape[4] = { 1, 3, YUNET_H, YUNET_W };
 	struct ort_tensor_io in_io = {
 		.name = "input",
@@ -200,15 +200,15 @@ static int ve_yunet_ort_run(struct vision_engine *eng,
 	return 0;
 }
 
-static void ve_yunet_ort_cleanup(struct vision_engine *eng)
+static void det_yunet_ort_cleanup(struct face_detector *det)
 {
 	struct yunet_priv *priv;
 	int i;
 
-	if (!eng || !eng->priv)
+	if (!det || !det->priv)
 		return;
 
-	priv = eng->priv;
+	priv = det->priv;
 
 	ort_runner_cleanup(&priv->ort);
 
@@ -221,5 +221,5 @@ static void ve_yunet_ort_cleanup(struct vision_engine *eng)
 
 	free(priv->input_buf);
 	free(priv);
-	eng->priv = NULL;
+	det->priv = NULL;
 }
