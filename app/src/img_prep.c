@@ -1,6 +1,7 @@
 #include <errno.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <math.h>
 #include "img_prep.h"
 
 /**
@@ -121,6 +122,131 @@ int img_crop_resize_nchw_bgr(const struct img_frame *frame,
 			float w11 = fx * fy;
 
 			size_t idx = out_row_off + (size_t)dx;
+
+			dst_b[idx] = p00[c_b] * w00 + p10[c_b] * w10 +
+				     p01[c_b] * w01 + p11[c_b] * w11;
+			dst_g[idx] = p00[c_g] * w00 + p10[c_g] * w10 +
+				     p01[c_g] * w01 + p11[c_g] * w11;
+			dst_r[idx] = p00[c_r] * w00 + p10[c_r] * w10 +
+				     p01[c_r] * w01 + p11[c_r] * w11;
+		}
+	}
+
+	return 0;
+}
+
+/* 표준 112x112 얼굴 기준 랜드마크 (R_eye, L_eye, Nose, R_mouth, L_mouth) */
+static const float REF_PTS_112[5][2] = {
+	{ 38.2946f, 51.6963f },
+	{ 73.5318f, 51.5014f },
+	{ 56.0252f, 71.7366f },
+	{ 41.5493f, 92.3655f },
+	{ 70.7299f, 92.2041f },
+};
+
+/**
+ * img_align_face_112_nchw_bgr - 5점 랜드마크 기준 112x112 수평 정렬 후 BGR NCHW 변환
+ * @frame:     원본 이미지 프레임
+ * @landmarks: YuNet 5개 랜드마크 좌표 배열 (x0, y0, ..., x4, y4)
+ * @dst:       출력 버퍼 (크기: 3 * 112 * 112 * sizeof(float))
+ */
+int img_align_face_112_nchw_bgr(const struct img_frame *frame,
+				const float landmarks[10],
+				float *dst)
+{
+	const int out_w = 112;
+	const int out_h = 112;
+	const size_t plane_size = 112 * 112;
+	float *dst_b, *dst_g, *dst_r;
+	int stride, c_b, c_g, c_r;
+	double src_mean_x = 0.0, src_mean_y = 0.0;
+	double dst_mean_x = 0.0, dst_mean_y = 0.0;
+	double src_var = 0.0, a = 0.0, b = 0.0;
+	double scale, cos_t, sin_t;
+	double inv_a, inv_b, inv_tx, inv_ty;
+	int i, dy, dx;
+
+	if (!frame || !frame->data || !landmarks || !dst ||
+	    frame->width <= 0 || frame->height <= 0)
+		return -EINVAL;
+
+	stride = (frame->stride > 0) ? frame->stride : (frame->width * 3);
+	if (frame->fmt == IMG_FMT_RGB24) {
+		c_r = 0; c_g = 1; c_b = 2;
+	} else {
+		c_b = 0; c_g = 1; c_r = 2;
+	}
+
+	/* 1. 원본 5점 <-> 기준 5점 간 Similarity Transform */
+	for (i = 0; i < 5; i++) {
+		src_mean_x += landmarks[i * 2];
+		src_mean_y += landmarks[i * 2 + 1];
+		dst_mean_x += REF_PTS_112[i][0];
+		dst_mean_y += REF_PTS_112[i][1];
+	}
+	src_mean_x /= 5.0;
+	src_mean_y /= 5.0;
+	dst_mean_x /= 5.0;
+	dst_mean_y /= 5.0;
+
+	for (i = 0; i < 5; i++) {
+		double sx = landmarks[i * 2]     - src_mean_x;
+		double sy = landmarks[i * 2 + 1] - src_mean_y;
+		double dx_p = REF_PTS_112[i][0]  - dst_mean_x;
+		double dy_p = REF_PTS_112[i][1]  - dst_mean_y;
+
+		src_var += sx * sx + sy * sy;
+		a += sx * dx_p + sy * dy_p;
+		b += sx * dy_p - sy * dx_p;
+	}
+
+	if (src_var <= 1e-9)
+		return -EINVAL;
+
+	scale = sqrt(a * a + b * b) / src_var;
+	cos_t = a / sqrt(a * a + b * b);
+	sin_t = b / sqrt(a * a + b * b);
+
+	/* 2. 출력(112x112) -> 원본 이미지 좌표로 매핑하는 역변환 행렬 계산 */
+	inv_a  =  cos_t / scale;
+	inv_b  =  sin_t / scale;
+	inv_tx = src_mean_x - (inv_a * dst_mean_x + inv_b * dst_mean_y);
+	inv_ty = src_mean_y - (-inv_b * dst_mean_x + inv_a * dst_mean_y);
+
+	dst_b = dst;
+	dst_g = dst + plane_size;
+	dst_r = dst + (plane_size * 2);
+
+	/* 3. 역변환 샘플링 + Bilinear 보간 + BGR NCHW 저장 */
+	for (dy = 0; dy < out_h; dy++) {
+		for (dx = 0; dx < out_w; dx++) {
+			float sx = (float)(inv_a * dx + inv_b * dy + inv_tx);
+			float sy = (float)(-inv_b * dx + inv_a * dy + inv_ty);
+			size_t idx = (size_t)dy * out_w + (size_t)dx;
+
+			if (sx < 0.0f || sy < 0.0f ||
+			    sx >= (float)(frame->width - 1) ||
+			    sy >= (float)(frame->height - 1)) {
+				dst_b[idx] = 0.0f;
+				dst_g[idx] = 0.0f;
+				dst_r[idx] = 0.0f;
+				continue;
+			}
+
+			int x0 = (int)sx;
+			int y0 = (int)sy;
+			float fx = sx - (float)x0;
+			float fy = sy - (float)y0;
+
+			const uint8_t *p00 = frame->data + (size_t)y0 * stride + x0 * 3;
+			const uint8_t *p10 = p00 + 3;
+			const uint8_t *p01 = p00 + stride;
+			const uint8_t *p11 = p01 + 3;
+
+			float w00 = (1.0f - fx) * (1.0f - fy);
+			float w10 = fx * (1.0f - fy);
+			float w01 = (1.0f - fx) * fy;
+			float w11 = fx * fy;
 
 			dst_b[idx] = p00[c_b] * w00 + p10[c_b] * w10 +
 				     p01[c_b] * w01 + p11[c_b] * w11;
