@@ -26,6 +26,6 @@ int ort_runner_run_multi(struct ort_context *ctx,
 			 const struct ort_tensor_io *inputs, size_t num_inputs,
 			 struct ort_tensor_io *outputs, size_t num_outputs);
 
-void ort_release(struct ort_context* ctx);
+void ort_runner_cleanup(struct ort_context* ctx);
 
 #endif
