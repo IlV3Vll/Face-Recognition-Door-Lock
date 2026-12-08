@@ -16,12 +16,20 @@ fi
 
 ln -sf libonnxruntime.so "$ORT_DIR/lib/libonnxruntime.so.1"
 
-MODEL_FILE="$MODEL_DIR/face_detection_yunet_2023mar.onnx"
-MODEL_URL="https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx"
+DETECTION_MODEL_FILE="$MODEL_DIR/face_detection_yunet_2023mar.onnx"
+DETECTION_MODEL_URL="https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx"
 
-if [ ! -f "$MODEL_FILE" ]; then
+if [ ! -f "$DETECTION_MODEL_FILE" ]; then
 	echo "Downloading YuNet model..."
-	curl -fSL "$MODEL_URL" -o "$MODEL_FILE"
+	curl -fSL "$DETECTION_MODEL_URL" -o "$MODEL_FILE"
+fi
+
+SFACE_FILE="$MODEL_DIR/face_recognition_sface_2021dec.onnx"
+SFACE_URL="https://github.com/opencv/opencv_zoo/raw/main/models/face_recognition_sface/face_recognition_sface_2021dec.onnx"
+
+if [ ! -f "$SFACE_FILE" ]; then
+	echo "Downloading SFace model..."
+	curl -fSL "$SFACE_URL" -o "$SFACE_FILE"
 fi
 
 echo "Setup complete."
