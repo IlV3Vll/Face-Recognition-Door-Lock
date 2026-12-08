@@ -26,6 +26,19 @@ struct yunet_priv {
 	float *kps[3];
 };
 
+static int ve_yunet_ort_init(struct vision_engine *eng, const char *model_path);
+static int ve_yunet_ort_run(struct vision_engine *eng,
+			    const struct img_frame *frame,
+			    const struct img_roi *crop,
+			    struct vision_result *out);
+static void ve_yunet_ort_cleanup(struct vision_engine *eng);
+
+const struct vision_engine_ops ve_yunet_ort_ops = {
+	.init    = ve_yunet_ort_init,
+	.run     = ve_yunet_ort_run,
+	.cleanup = ve_yunet_ort_cleanup,
+};
+
 static int cmp_face_score(const void *a, const void *b)
 {
 	const struct face_box *fa = a;
@@ -185,4 +198,28 @@ static int ve_yunet_ort_run(struct vision_engine *eng,
 	}
 
 	return 0;
+}
+
+static void ve_yunet_ort_cleanup(struct vision_engine *eng)
+{
+	struct yunet_priv *priv;
+	int i;
+
+	if (!eng || !eng->priv)
+		return;
+
+	priv = eng->priv;
+
+	ort_runner_cleanup(&priv->ort);
+
+	for (i = 0; i < 3; i++) {
+		free(priv->cls[i]);
+		free(priv->obj[i]);
+		free(priv->bbox[i]);
+		free(priv->kps[i]);
+	}
+
+	free(priv->input_buf);
+	free(priv);
+	eng->priv = NULL;
 }
