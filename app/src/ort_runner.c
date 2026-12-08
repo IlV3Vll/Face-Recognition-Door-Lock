@@ -44,7 +44,7 @@ int ort_runner_init(struct ort_context *ctx, const char *model_path,
 
 	priv->api = api;
 
-	ret = check_ort_status(api, api->CreateEnv(ORT_LOGGING_LEVEL_WARNING,
+	ret = check_ort_status(api, api->CreateEnv(ORT_LOGGING_LEVEL_ERROR,
 						   "linux_arm64_app",
 						   &priv->env));
 	if (ret)
