@@ -14,8 +14,10 @@ if [ ! -f "$ORT_DIR/lib/libonnxruntime.so" ]; then
     rm ort.nupkg
 fi
 
+ln -sf libonnxruntime.so "$ORT_DIR/lib/libonnxruntime.so.1"
+
 MODEL_FILE="$MODEL_DIR/face_detection_yunet_2023mar.onnx"
-MODEL_URL="https://raw.githubusercontent.com/opencv/opencv_zoo/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx"
+MODEL_URL="https://github.com/opencv/opencv_zoo/raw/main/models/face_detection_yunet/face_detection_yunet_2023mar.onnx"
 
 if [ ! -f "$MODEL_FILE" ]; then
 	echo "Downloading YuNet model..."
