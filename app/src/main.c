@@ -1,5 +1,7 @@
+#define _POSIX_C_SOURCE 199309L
 #include <stdio.h>
 #include <stdlib.h>
+#include <time.h>
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_JPEG
@@ -14,6 +16,14 @@
 
 #define SFACE_COSINE_THRESH 0.363f
 
+static double now_ms(void)
+{
+	struct timespec ts;
+
+	clock_gettime(CLOCK_MONOTONIC, &ts);
+	return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1e6;
+}
+
 static int extract_face_from_file(const char *img_path,
 				  struct face_detector *det,
 				  struct face_recognizer *rec,
@@ -23,13 +33,16 @@ static int extract_face_from_file(const char *img_path,
 	int w = 0, h = 0, ch = 0, ret;
 	struct img_frame frame;
 	struct detect_result det_res = { 0 };
+	double t0, t_load, t_det, t_rec;
 
+	t0 = now_ms();
 	data = stbi_load(img_path, &w, &h, &ch, 3);
 	if (!data) {
 		fprintf(stderr, "Failed to load '%s': %s\n",
 			img_path, stbi_failure_reason());
 		return -1;
 	}
+	t_load = now_ms();
 
 	frame.data   = data;
 	frame.width  = w;
@@ -44,9 +57,11 @@ static int extract_face_from_file(const char *img_path,
 		stbi_image_free(data);
 		return -1;
 	}
+	t_det = now_ms();
 
 	ret = face_recognizer_extract(rec, &frame, &det_res.faces[0], out_emb);
 	stbi_image_free(data);
+	t_rec = now_ms();
 
 	if (ret < 0) {
 		fprintf(stderr, "Embedding extraction failed for '%s': %d\n",
@@ -54,8 +69,9 @@ static int extract_face_from_file(const char *img_path,
 		return ret;
 	}
 
-	printf("[INFO] '%s': face detected (score=%.4f), embedding dim=%d\n",
-	       img_path, det_res.faces[0].score, out_emb->dim);
+	printf("[INFO] '%s': score=%.4f | load=%.2fms, detect=%.2fms, embed=%.2fms (total=%.2fms)\n",
+	       img_path, det_res.faces[0].score,
+	       t_load - t0, t_det - t_load, t_rec - t_det, t_rec - t0);
 	return 0;
 }
 
@@ -75,8 +91,11 @@ int main(int argc, char *argv[])
 		.ops  = &rec_sface_ort_ops,
 	};
 	struct face_embedding emb1 = { 0 }, emb2 = { 0 };
+	double t_start, t_init_done, t_infer_done, t_end;
 	float sim;
 	int ret = 0;
+
+	t_start = now_ms();
 
 	if (face_detector_init(&det, det_model) < 0) {
 		fprintf(stderr, "Failed to init detector\n");
@@ -89,18 +108,29 @@ int main(int argc, char *argv[])
 		return 1;
 	}
 
+	t_init_done = now_ms();
+	printf("[TIME] Model load & session init: %.2f ms\n", t_init_done - t_start);
+
 	if (extract_face_from_file(img1_path, &det, &rec, &emb1) < 0 ||
 	    extract_face_from_file(img2_path, &det, &rec, &emb2) < 0) {
 		ret = 1;
 		goto out_cleanup;
 	}
 
+	t_infer_done = now_ms();
 	sim = face_embedding_cosine_sim(&emb1, &emb2);
+	t_end = now_ms();
+
 	printf("\n========================================\n");
 	printf("Cosine Similarity : %.4f (Threshold: %.3f)\n",
 	       sim, SFACE_COSINE_THRESH);
 	printf("Match Result      : %s\n",
 	       (sim >= SFACE_COSINE_THRESH) ? "SAME PERSON (UNLOCK)" : "DIFFERENT PERSON");
+	printf("----------------------------------------\n");
+	printf("Model Init Time   : %.2f ms\n", t_init_done - t_start);
+	printf("2-Image Pipeline  : %.2f ms\n", t_infer_done - t_init_done);
+	printf("Cosine Compare    : %.4f ms\n", t_end - t_infer_done);
+	printf("Total Elapsed     : %.2f ms\n", t_end - t_start);
 	printf("========================================\n");
 
 out_cleanup:
