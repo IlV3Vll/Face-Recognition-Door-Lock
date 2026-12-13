@@ -13,7 +13,7 @@
 #include <linux/mutex.h>
 #include <linux/delay.h>
 
-#define DRIVER_NAME         "ov7670"
+#define DEVICE_NAME         "ov7670"
 
 /* ================= BCM2711 (Raspberry Pi 4) 레지스터 ================= */
 
@@ -408,13 +408,13 @@ static const struct file_operations ov7670_fops = ***REMOVED***
 ***REMOVED***
 ***REMOVED***
     if (!gpio_base) ***REMOVED***
-        pr_err("%s: gpio ioremap failed\n", DRIVER_NAME);
+***REMOVED***
 ***REMOVED***
 ***REMOVED***
 
 ***REMOVED***
     if (!cm_base) ***REMOVED***
-        pr_err("%s: cm ioremap failed\n", DRIVER_NAME);
+***REMOVED***
 ***REMOVED***
 ***REMOVED***
 ***REMOVED***
@@ -437,9 +437,9 @@ static const struct file_operations ov7670_fops = ***REMOVED***
 ***REMOVED***
 
 ***REMOVED***
-    ret = alloc_chrdev_region(&ov7670_dev_num, 0, 1, DRIVER_NAME);
+***REMOVED***
     if (ret < 0) ***REMOVED***
-        pr_err("%s: alloc_chrdev_region failed (%d)\n", DRIVER_NAME, ret);
+***REMOVED***
 ***REMOVED***
 ***REMOVED***
 
@@ -447,7 +447,7 @@ static const struct file_operations ov7670_fops = ***REMOVED***
 ***REMOVED***
 ***REMOVED***
     if (ret < 0) ***REMOVED***
-        pr_err("%s: cdev_add failed (%d)\n", DRIVER_NAME, ret);
+***REMOVED***
 ***REMOVED***
 ***REMOVED***
 
@@ -459,29 +459,13 @@ static const struct file_operations ov7670_fops = ***REMOVED***
 ***REMOVED***
 ***REMOVED***
 
-    ov7670_device = device_create(ov7670_class, NULL, ov7670_dev_num, NULL, DRIVER_NAME);
+***REMOVED***
     if (IS_ERR(ov7670_device)) ***REMOVED***
 ***REMOVED***
 ***REMOVED***
 ***REMOVED***
 
 ***REMOVED***
-            DRIVER_NAME, MAJOR(ov7670_dev_num), MINOR(ov7670_dev_num), FRAME_SIZE);
-***REMOVED***
-
-***REMOVED***
-***REMOVED***
-***REMOVED***
-***REMOVED***
-***REMOVED***
-***REMOVED***
-***REMOVED***
-***REMOVED***
-***REMOVED***
-***REMOVED***
-***REMOVED***
-***REMOVED***
-***REMOVED***
 ***REMOVED***
 ***REMOVED***
 
@@ -495,7 +479,23 @@ static const struct file_operations ov7670_fops = ***REMOVED***
 ***REMOVED***
 ***REMOVED***
 ***REMOVED***
-    pr_info("%s: unloaded\n", DRIVER_NAME);
+***REMOVED***
+***REMOVED***
+***REMOVED***
+***REMOVED***
+***REMOVED***
+
+***REMOVED***
+***REMOVED***
+***REMOVED***
+***REMOVED***
+***REMOVED***
+***REMOVED***
+***REMOVED***
+***REMOVED***
+***REMOVED***
+***REMOVED***
+***REMOVED***
 ***REMOVED***
 
 ***REMOVED***
