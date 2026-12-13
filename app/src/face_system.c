@@ -10,6 +10,10 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <time.h>
+#include <sys/stat.h>
+
+#define CAPTURE_DIR "captures"
 
 #include "face_detector.h"
 #include "det_yunet_ort.h"
@@ -28,7 +32,7 @@
 #define SFACE_COSINE_THRESH 0.363f
 
 /* 색상이 이상하게 나올 경우 1로 변경 (리틀엔디안 RGB565) */
-#define RGB565_LITTLE_ENDIAN 1
+#define RGB565_LITTLE_ENDIAN 0
 
 static int g_cam_fd = -1;
 static bool g_initialized = false;
@@ -66,6 +70,53 @@ static void rgb565_to_rgb24(const uint8_t *src, uint8_t *dst, int pixel_count)
     }
 }
 
+/* 디버깅용 RGB24 -> BMP 파일 저장 (외부 라이브러리 불필요) */
+static void save_debug_bmp(const char *path, const uint8_t *rgb24, int w, int h)
+{
+    FILE *fp = fopen(path, "wb");
+    if (!fp) {
+        perror("[face] debug bmp open failed");
+        return;
+    }
+
+    int row_stride = (w * 3 + 3) & ~3;
+    uint32_t img_size = (uint32_t)(row_stride * h);
+    uint32_t file_size = 54 + img_size;
+
+    uint8_t header[54] = {
+        'B', 'M',
+        file_size & 0xFF, (file_size >> 8) & 0xFF,
+        (file_size >> 16) & 0xFF, (file_size >> 24) & 0xFF,
+        0, 0, 0, 0,
+        54, 0, 0, 0,
+        40, 0, 0, 0,
+        w & 0xFF, (w >> 8) & 0xFF, (w >> 16) & 0xFF, (w >> 24) & 0xFF,
+        h & 0xFF, (h >> 8) & 0xFF, (h >> 16) & 0xFF, (h >> 24) & 0xFF,
+        1, 0,
+        24, 0,
+        0, 0, 0, 0,
+        img_size & 0xFF, (img_size >> 8) & 0xFF,
+        (img_size >> 16) & 0xFF, (img_size >> 24) & 0xFF,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+    };
+
+    fwrite(header, 1, sizeof(header), fp);
+
+    uint8_t row[CAM_WIDTH * 3 + 3] = {0};
+    for (int y = h - 1; y >= 0; y--) {
+        const uint8_t *src = rgb24 + y * w * 3;
+        for (int x = 0; x < w; x++) {
+            row[x * 3 + 0] = src[x * 3 + 2]; /* B */
+            row[x * 3 + 1] = src[x * 3 + 1]; /* G */
+            row[x * 3 + 2] = src[x * 3 + 0]; /* R */
+        }
+        fwrite(row, 1, (size_t)row_stride, fp);
+    }
+
+    fclose(fp);
+    printf("[face] Debug image saved to %s\n", path);
+}
+
 /* 카메라에서 1프레임 캡처 후 얼굴 검출 + 임베딩 추출 */
 static face_status_t capture_and_extract(struct face_embedding *out_emb)
 {
@@ -91,6 +142,22 @@ static face_status_t capture_and_extract(struct face_embedding *out_emb)
 
     rgb565_to_rgb24(g_rgb565_buf, g_rgb24_buf, CAM_WIDTH * CAM_HEIGHT);
 
+    
+    /* 추가: 실제 촬영 이미지 저장 */
+    if (mkdir(CAPTURE_DIR, 0755) < 0 && errno != EEXIST) {
+        perror("[face] mkdir failed");
+    } else {
+        char bmp_path[128];
+        time_t now = time(NULL);
+        struct tm tm_now;
+
+        localtime_r(&now, &tm_now);
+        strftime(bmp_path, sizeof(bmp_path),
+                 CAPTURE_DIR "/capture_%Y%m%d_%H%M%S.bmp", &tm_now);
+
+        save_debug_bmp(bmp_path, g_rgb24_buf, CAM_WIDTH, CAM_HEIGHT);
+    }
+       
     frame.data   = g_rgb24_buf;
     frame.width  = CAM_WIDTH;
     frame.height = CAM_HEIGHT;
@@ -213,7 +280,6 @@ face_status_t compare_face(float *out_best_sim)
 
     return (best_sim >= SFACE_COSINE_THRESH) ? FACE_OK : FACE_NO_MATCH;
 }
-
 
 face_status_t clear_face(void)
 {
