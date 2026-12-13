@@ -19,6 +19,9 @@ face_status_t save_face(void);
 /* 카메라 촬영 -> 얼굴 검출/임베딩 추출 -> DB 내 모든 얼굴과 비교 */
 face_status_t compare_face(float *out_best_sim);
 
+/* 임베딩 삭제 */
+face_status_t clear_face(void);
+
 /* 리소스 정리 */
 void face_system_cleanup(void);
 

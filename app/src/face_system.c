@@ -28,7 +28,7 @@
 #define SFACE_COSINE_THRESH 0.363f
 
 /* 색상이 이상하게 나올 경우 1로 변경 (리틀엔디안 RGB565) */
-#define RGB565_LITTLE_ENDIAN 0
+#define RGB565_LITTLE_ENDIAN 1
 
 static int g_cam_fd = -1;
 static bool g_initialized = false;
@@ -212,6 +212,20 @@ face_status_t compare_face(float *out_best_sim)
            best_sim, SFACE_COSINE_THRESH);
 
     return (best_sim >= SFACE_COSINE_THRESH) ? FACE_OK : FACE_NO_MATCH;
+}
+
+
+face_status_t clear_face(void)
+{
+    FILE *fp = fopen(FACE_DB_PATH, "wb");
+    if (!fp) {
+        perror("[face] Failed to clear " FACE_DB_PATH);
+        return FACE_ERR_SYS;
+    }
+
+    fclose(fp);
+    printf("[face] Face embedding cleared: %s\n", FACE_DB_PATH);
+    return FACE_OK;
 }
 
 void face_system_cleanup(void)
