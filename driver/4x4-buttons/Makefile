@@ -1,6 +1,6 @@
 ARCH := arm64
 CROSS_COMPILE := aarch64-linux-gnu-
-KDIR := /home/gyu/linux
+KDIR := $(HOME)/linux
 PWD := $(CURDIR)
 
 obj-m := button_matrix.o
