@@ -2,8 +2,8 @@
 /*
  * 4x4 Button Matrix Device Driver (Raspberry Pi 4 / BCM2711)
  *
- *   R1..R4 (가로, 빨강) : GPIO 5, 6, 13, 19   -> 출력 (평소 LOW)
- *   C1..C4 (세로, 파랑) : GPIO 20, 21, 26, 16 -> 입력 + 풀업 + 하강엣지 인터럽트
+ *   R1..R4 (가로, 빨강) : GPIO 16, 17, 19, 20 -> 출력 (평소 LOW)
+ *   C1..C4 (세로, 파랑) : GPIO 21, 22, 23, 24 -> 입력 + 풀업 + 하강엣지 인터럽트
  *
  *   S1  S2  S3  S4    <- R1
  *   S5  S6  S7  S8    <- R2
@@ -76,8 +76,8 @@
 #define RELEASE_POLL_MS 20      /* 떼었는지 확인하는 주기 */
 #define KEY_FIFO_SIZE   16      /* 2의 거듭제곱 */
 
-static const int row_pins[ROWS] = {5, 6, 13, 19};   /* R1..R4 */
-static const int col_pins[COLS] = {20, 21, 26, 16}; /* C1..C4 */
+static const int row_pins[ROWS] = {16, 17, 19, 20}; /* R1..R4 */
+static const int col_pins[COLS] = {21, 22, 23, 24}; /* C1..C4 */
 
 static int major;
 static struct class *cls;
