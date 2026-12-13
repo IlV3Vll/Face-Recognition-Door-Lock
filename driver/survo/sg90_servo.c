@@ -21,7 +21,11 @@
 
 #define DEVICE_NAME   "sg90_servo"
 <<<<<<< Updated upstream
+<<<<<<< Updated upstream
 #define SERVO_GPIO    529        /* GPIO17 (물리 핀 11). 라즈베리파이 4, 커널 6.6+ 기준 */
+=======
+#define SERVO_GPIO    530        /* GPIO18 (물리 핀 12). 라즈베리파이 4, 커널 6.6+ 는 512 + 18 */
+>>>>>>> Stashed changes
 =======
 #define SERVO_GPIO    530        /* GPIO18 (물리 핀 12). 라즈베리파이 4, 커널 6.6+ 는 512 + 18 */
 >>>>>>> Stashed changes
