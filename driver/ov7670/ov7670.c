@@ -13,7 +13,7 @@
 #include <linux/mutex.h>
 #include <linux/delay.h>
 
-#define DRIVER_NAME         "ov7670"
+#define DEVICE_NAME         "ov7670"
 
 /* ================= BCM2711 (Raspberry Pi 4) 레지스터 ================= */
 
@@ -408,13 +408,13 @@ static int __init ov7670_init(void)
     /* 1. GPIO & Clock Manager 레지스터 매핑 */
     gpio_base = ioremap(BCM2711_GPIO_BASE, GPIO_MEM_SIZE);
     if (!gpio_base) {
-        pr_err("%s: gpio ioremap failed\n", DRIVER_NAME);
+        pr_err("%s: gpio ioremap failed\n", DEVICE_NAME);
         return -ENOMEM;
     }
 
     cm_base = ioremap(BCM2711_CM_BASE, CM_MEM_SIZE);
     if (!cm_base) {
-        pr_err("%s: cm ioremap failed\n", DRIVER_NAME);
+        pr_err("%s: cm ioremap failed\n", DEVICE_NAME);
         ret = -ENOMEM;
         goto err_iounmap_gpio;
     }
@@ -437,9 +437,9 @@ static int __init ov7670_init(void)
     ov7670_sensor_init();
 
     /* 4. Major 번호 동적 할당 및 cdev 등록 */
-    ret = alloc_chrdev_region(&ov7670_dev_num, 0, 1, DRIVER_NAME);
+    ret = alloc_chrdev_region(&ov7670_dev_num, 0, 1, DEVICE_NAME);
     if (ret < 0) {
-        pr_err("%s: alloc_chrdev_region failed (%d)\n", DRIVER_NAME, ret);
+        pr_err("%s: alloc_chrdev_region failed (%d)\n", DEVICE_NAME, ret);
         goto err_stop_xclk;
     }
 
@@ -447,7 +447,7 @@ static int __init ov7670_init(void)
     ov7670_cdev.owner = THIS_MODULE;
     ret = cdev_add(&ov7670_cdev, ov7670_dev_num, 1);
     if (ret < 0) {
-        pr_err("%s: cdev_add failed (%d)\n", DRIVER_NAME, ret);
+        pr_err("%s: cdev_add failed (%d)\n", DEVICE_NAME, ret);
         goto err_unreg_chrdev;
     }
 
@@ -459,14 +459,14 @@ static int __init ov7670_init(void)
         goto err_cdev_del;
     }
 
-    ov7670_device = device_create(ov7670_class, NULL, ov7670_dev_num, NULL, DRIVER_NAME);
+    ov7670_device = device_create(ov7670_class, NULL, ov7670_dev_num, NULL, DEVICE_NAME);
     if (IS_ERR(ov7670_device)) {
         ret = PTR_ERR(ov7670_device);
         goto err_class_destroy;
     }
 
     pr_info("%s: loaded (Major=%d, Minor=%d, frame=%d bytes)\n",
-            DRIVER_NAME, MAJOR(ov7670_dev_num), MINOR(ov7670_dev_num), FRAME_SIZE);
+            DEVICE_NAME, MAJOR(ov7670_dev_num), MINOR(ov7670_dev_num), FRAME_SIZE);
     return 0;
 
 err_class_destroy:
@@ -495,7 +495,7 @@ static void __exit ov7670_exit(void)
     kvfree(frame_buf);
     iounmap(cm_base);
     iounmap(gpio_base);
-    pr_info("%s: unloaded\n", DRIVER_NAME);
+    pr_info("%s: unloaded\n", DEVICE_NAME);
 }
 
 module_init(ov7670_init);
