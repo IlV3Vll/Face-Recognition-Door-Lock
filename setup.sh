@@ -21,7 +21,7 @@ DETECTION_MODEL_URL="https://github.com/opencv/opencv_zoo/raw/main/models/face_d
 
 if [ ! -f "$DETECTION_MODEL_FILE" ]; then
 	echo "Downloading YuNet model..."
-	curl -fSL "$DETECTION_MODEL_URL" -o "$MODEL_FILE"
+	curl -fSL "$DETECTION_MODEL_URL" -o "$DETECTION_MODEL_FILE"
 fi
 
 SFACE_FILE="$MODEL_DIR/face_recognition_sface_2021dec.onnx"
