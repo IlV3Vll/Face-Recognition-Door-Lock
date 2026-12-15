@@ -13,26 +13,30 @@
 #define DEVICE_NAME    "lcd"
 #define GPIO_BASE_ADDR 0xfe200000
 
-/* 새 핀 매핑 (BCM 기준)
- * RS : GPIO 22 (GPFSEL2, bit 6..8)
- * E  : GPIO 23 (GPFSEL2, bit 9..11)
- * D4 : GPIO 24 (GPFSEL2, bit 12..14)
- * D5 : GPIO 25 (GPFSEL2, bit 15..17)
- * D6 : GPIO 27 (GPFSEL2, bit 21..23)
- * D7 : GPIO 4  (GPFSEL0, bit 12..14)
+/* 74HC595 핀 매핑 (BCM 기준, 모두 GPFSEL2)
+ * DS    (Pin 14) : GPIO 25 (GPFSEL2, bit 15..17)
+ * SH_CP (Pin 11) : GPIO 26 (GPFSEL2, bit 18..20)
+ * ST_CP (Pin 12) : GPIO 27 (GPFSEL2, bit 21..23)
+ *
+ * 74HC595 출력 -> LCD1602 매핑
+ * Q0 (bit 0) -> RS
+ * Q1 (bit 1) -> E
+ * Q4 (bit 4) -> D4
+ * Q5 (bit 5) -> D5
+ * Q6 (bit 6) -> D6
+ * Q7 (bit 7) -> D7
  */
-#define LCD_RS 22
-#define LCD_E  23
-#define LCD_D4 24
-#define LCD_D5 25
-#define LCD_D6 27
-#define LCD_D7 4
+#define SR_DS   25
+#define SR_SHCP 26
+#define SR_STCP 27
+
+#define LCD_BIT_RS (1U << 0)
+#define LCD_BIT_E  (1U << 1)
 
 static struct class *cls;
 static int major;
 
-static volatile uint32_t *gpfsel0; /* GPIO 0~9  (D7: GPIO 4) */
-static volatile uint32_t *gpfsel2; /* GPIO 20~29 (RS:22, E:23, D4:24, D5:25, D6:27) */
+static volatile uint32_t *gpfsel2; /* GPIO 20~29 (DS:25, SH_CP:26, ST_CP:27) */
 static volatile uint32_t *gpset0;  /* 비트 하나 당 핀 하나 */
 static volatile uint32_t *gpclr0;
 
@@ -60,43 +64,55 @@ static inline void __write_1bit(uint8_t b, int gpio_pin)
         *gpclr0 = (1U << gpio_pin);
 }
 
-static void __write_low_4bits(uint8_t data)
+/* 74HC595로 1바이트(Q7 -> Q0, MSB First) 전송 후 래치 출력 */
+static void shift_out(uint8_t byte)
 {
-    /* E(23): Enable pin High */
-    __write_1bit(1, LCD_E);
+    int i;
+
+    __write_1bit(0, SR_STCP);
+
+    for (i = 7; i >= 0; i--) {
+        __write_1bit(0, SR_SHCP);
+        __write_1bit((byte >> i) & 0x1, SR_DS);
+        udelay(1);
+        __write_1bit(1, SR_SHCP);
+        udelay(1);
+    }
+    __write_1bit(0, SR_SHCP);
+
+    /* ST_CP 상승 엣지에서 Q0~Q7 동시 반영 */
+    __write_1bit(1, SR_STCP);
+    udelay(1);
+    __write_1bit(0, SR_STCP);
+}
+
+static void __write_low_4bits(uint8_t data, uint8_t rs)
+{
+    uint8_t out = ((data & 0x0F) << 4) | (rs ? LCD_BIT_RS : 0);
+
+    /* RS 및 D4~D7 선행 세팅 (E = 0) */
+    shift_out(out);
     udelay(1);
 
-    /* D4(24) ~ D7(4) */
-    __write_1bit(0x1 & data, LCD_D4);
-    __write_1bit(0x1 & (data >> 1), LCD_D5);
-    __write_1bit(0x1 & (data >> 2), LCD_D6);
-    __write_1bit(0x1 & (data >> 3), LCD_D7);
+    /* Enable High */
+    shift_out(out | LCD_BIT_E);
+    udelay(2);
 
-    udelay(1);
-
-    /* E(23): Enable Clear */
-    __write_1bit(0, LCD_E);
-    udelay(1);
-
+    /* Enable Low (하강 엣지에서 LCD 래치) */
+    shift_out(out);
     udelay(100);
 }
 
 static void send_cmd(uint8_t cmd)
 {
-    /* RS(22): Register select 0 (instruction) */
-    __write_1bit(0, LCD_RS);
-
-    __write_low_4bits(cmd >> 4);
-    __write_low_4bits(cmd);
+    __write_low_4bits(cmd >> 4, 0);
+    __write_low_4bits(cmd, 0);
 }
 
 static void send_data(uint8_t data)
 {
-    /* RS(22): Register select 1 (data) */
-    __write_1bit(1, LCD_RS);
-
-    __write_low_4bits(data >> 4);
-    __write_low_4bits(data);
+    __write_low_4bits(data >> 4, 1);
+    __write_low_4bits(data, 1);
 }
 
 static int lcd_open(struct inode *inodep, struct file *filep)
@@ -216,13 +232,11 @@ static int __init lcd_init(void)
     pr_info("Device created on /dev/%s\n", DEVICE_NAME);
 
     /* GPIO 레지스터 주소 매핑 */
-    gpfsel0 = (uint32_t *)ioremap(GPIO_BASE_ADDR + 0x00, 4);
     gpfsel2 = (uint32_t *)ioremap(GPIO_BASE_ADDR + 0x08, 4);
     gpset0  = (uint32_t *)ioremap(GPIO_BASE_ADDR + 0x1c, 4);
     gpclr0  = (uint32_t *)ioremap(GPIO_BASE_ADDR + 0x28, 4);
 
-    if (!gpfsel0 || !gpfsel2 || !gpset0 || !gpclr0) {
-        if (gpfsel0) iounmap(gpfsel0);
+    if (!gpfsel2 || !gpset0 || !gpclr0) {
         if (gpfsel2) iounmap(gpfsel2);
         if (gpset0)  iounmap(gpset0);
         if (gpclr0)  iounmap(gpclr0);
@@ -233,18 +247,13 @@ static int __init lcd_init(void)
     }
 
     /* 출력 모드(001) 설정 */
-    *gpfsel0 = (*gpfsel0 & ~(0x7U << 12)) | (0x1U << 12); /* GPIO 4  (D7): 4*3 = 12 */
+    *gpfsel2 = (*gpfsel2 & ~(0x7U << 15)) | (0x1U << 15); /* GPIO 25 (DS)    : 5*3 = 15 */
+    *gpfsel2 = (*gpfsel2 & ~(0x7U << 18)) | (0x1U << 18); /* GPIO 26 (SH_CP) : 6*3 = 18 */
+    *gpfsel2 = (*gpfsel2 & ~(0x7U << 21)) | (0x1U << 21); /* GPIO 27 (ST_CP) : 7*3 = 21 */
 
-    *gpfsel2 = (*gpfsel2 & ~(0x7U << 6))  | (0x1U << 6);  /* GPIO 22 (RS): 2*3 = 6  */
-    *gpfsel2 = (*gpfsel2 & ~(0x7U << 9))  | (0x1U << 9);  /* GPIO 23 (E) : 3*3 = 9  */
-    *gpfsel2 = (*gpfsel2 & ~(0x7U << 12)) | (0x1U << 12); /* GPIO 24 (D4): 4*3 = 12 */
-    *gpfsel2 = (*gpfsel2 & ~(0x7U << 15)) | (0x1U << 15); /* GPIO 25 (D5): 5*3 = 15 */
-    *gpfsel2 = (*gpfsel2 & ~(0x7U << 21)) | (0x1U << 21); /* GPIO 27 (D6): 7*3 = 21 */
-
-    /* 모든 LCD 핀 Low 초기화 */
-    *gpclr0 = (1U << LCD_RS) | (1U << LCD_E)  |
-              (1U << LCD_D4) | (1U << LCD_D5) |
-              (1U << LCD_D6) | (1U << LCD_D7);
+    /* 시프트 레지스터 제어 핀 및 출력 초기화 */
+    *gpclr0 = (1U << SR_DS) | (1U << SR_SHCP) | (1U << SR_STCP);
+    shift_out(0x00);
 
     __lcd_init();
 
@@ -253,11 +262,12 @@ static int __init lcd_init(void)
 
 static void __exit lcd_exit(void)
 {
+    shift_out(0x00);
+
     device_destroy(cls, MKDEV(major, 0));
     class_destroy(cls);
     unregister_chrdev(major, DEVICE_NAME);
 
-    iounmap(gpfsel0);
     iounmap(gpfsel2);
     iounmap(gpset0);
     iounmap(gpclr0);

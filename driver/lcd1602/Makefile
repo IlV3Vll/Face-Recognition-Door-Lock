@@ -1,6 +1,6 @@
 CC = $(CROSS_COMPILE)gcc
 LD = $(CROSS_COMPILE)ld
-KDIR = /home/jyw/linux
+KDIR = $(HOME)/linux
 PWD = $(CURDIR)
 
 obj-m = lcd1602.o
