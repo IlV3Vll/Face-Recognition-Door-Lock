@@ -42,6 +42,7 @@
 /* LCD 표시 문구 (16x2 HD44780 ASCII 기준) */
 #define MSG_LOCKED_1    "Door Locked"
 #define MSG_LOCKED_2    "#:PW  A:Reg B:ID"
+
 #define MSG_ENTER_PW    "Enter Password:"
 #define MSG_UNLOCKED_1  "Door Unlocked"
 #define MSG_UNLOCKED_2  "Locking in 3s..."
@@ -61,6 +62,7 @@ typedef enum {
     STATE_INPUT,
     STATE_FACE_REG_WAIT,
     STATE_FACE_CMP_WAIT,
+    STATE_FACE_CLR_WAIT,
     STATE_UNLOCKED
 } door_state_t;
 
@@ -342,7 +344,12 @@ int main(void)
                 printf("[state] IDLE -> FACE_CMP_WAIT\n");
                 lcd_print("Face Unlock", "C:Start  *:Back");
                 state = STATE_FACE_CMP_WAIT;
-            } else {
+            } else if (key == 'D') {
+                printf("[state] IDLE -> FACE_CLR_WAIT\n");
+                lcd_print("Face Data Clear", "#:Yes  *:No");
+                state = STATE_FACE_CLR_WAIT;
+            }
+             else {
                 printf("[state] IDLE ignored key '%c'\n", key);
             }
             break;
@@ -452,6 +459,27 @@ int main(void)
                     show_notice_and_idle("No Saved Face", "Press A First", &state);
                 } else {
                     show_notice_and_idle("Scan Failed", "Camera Error", &state);
+                }
+            }
+            break;
+            
+        case STATE_FACE_CLR_WAIT:
+            ret = wait_key(FACE_WAIT_MS, &key);
+            if (ret == 0 || (ret == 1 && key == '*')) {
+                printf("[state] FACE_CLR_WAIT %s -> IDLE\n",
+                       (ret == 0) ? "timeout" : "canceled");
+                lcd_print(MSG_LOCKED_1, MSG_LOCKED_2);
+                state = STATE_IDLE;
+            } else if (ret == 1 && key == '#') {
+                printf("[face] calling clear_face()...\n");
+                face_status_t st = clear_face();
+                printf("[face] clear_face() returned %d\n", st);
+                key_queue_clear();
+
+                if (st == FACE_OK) {
+                    show_notice_and_idle("Cleared", "Finish", &state);
+                } else {
+                    show_notice_and_idle("Clear Failed", "Fail to Open DB", &state);
                 }
             }
             break;
