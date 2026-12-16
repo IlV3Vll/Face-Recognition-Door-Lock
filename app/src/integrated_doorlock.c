@@ -484,6 +484,28 @@ int main(void)
             }
             break;
 
+        
+        case STATE_FACE_CLR_WAIT:
+            ret = wait_key(FACE_WAIT_MS, &key);
+            if (ret == 0 || (ret == 1 && key == '*')) {
+                printf("[state] FACE_CLR_WAIT %s -> IDLE\n",
+                       (ret == 0) ? "timeout" : "canceled");
+                lcd_print(MSG_LOCKED_1, MSG_LOCKED_2);
+                state = STATE_IDLE;
+            } else if (ret == 1 && key == '#') {
+                printf("[face] calling clear_face()...\n");
+                face_status_t st = clear_face();
+                printf("[face] clear_face() returned %d\n", st);
+                key_queue_clear();
+
+                if (st == FACE_OK) {
+                    show_notice_and_idle("Cleared", "Finish", &state);
+                } else {
+                    show_notice_and_idle("Clear Failed", "Fail to Open DB", &state);
+                }
+            }
+            break;
+
         /* 5. 잠금 해제 후 3초 대기(모든 키 차단) -> 재잠금 */
         case STATE_UNLOCKED:
             wait_ignore_keys_ms(UNLOCK_SEC * 1000L);
