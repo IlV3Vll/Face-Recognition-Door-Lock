@@ -4,6 +4,7 @@
 #include <linux/init.h>
 #include <linux/kernel.h>
 #include <linux/module.h>
+#include <linux/mutex.h>
 #include <linux/printk.h>
 #include <linux/types.h>
 #include <linux/uaccess.h>
@@ -35,6 +36,7 @@
 
 static struct class *cls;
 static int major;
+static DEFINE_MUTEX(lcd_lock); /* LCD 전송 시퀀스 보호 */
 
 static volatile uint32_t *gpfsel2; /* GPIO 20~29 (DS:25, SH_CP:26, ST_CP:27) */
 static volatile uint32_t *gpset0;  /* 비트 하나 당 핀 하나 */
@@ -115,6 +117,43 @@ static void send_data(uint8_t data)
     __write_low_4bits(data, 1);
 }
 
+/* 4비트 동기 및 동작 모드 복구.
+ * 노이즈로 E 펄스가 하나라도 빠지거나 더 들어가면 이후 모든 바이트가
+ * 4비트씩 밀리므로, LCD가 어떤 상태에 있더라도 정상 모드로 되돌린다.
+ * 화면 내용(DDRAM)은 지우지 않는다. */
+static void __lcd_resync(void)
+{
+    /* 8비트 모드로 동기화 (상위 4비트만 3회 전송) */
+    __write_low_4bits(0x3, 0);
+    msleep(5);
+
+    __write_low_4bits(0x3, 0);
+    udelay(150);
+
+    __write_low_4bits(0x3, 0);
+    udelay(150);
+
+    /* 4비트 모드로 전환 (상위 4비트 0x2 전송) */
+    __write_low_4bits(0x2, 0);
+    udelay(150);
+
+    send_cmd(0x28); /* 4비트, 2줄, 5x8 폰트 */
+    send_cmd(0x0F); /* 디스플레이 ON, 커서 ON, 깜빡임 ON */
+    send_cmd(0x06); /* 쓰기 시 커서 우측 이동, 화면 쉬프트 없음 */
+
+    send_cmd(0x02); /* 홈 이동 (잘못 밀린 화면 쉬프트도 원위치) */
+    msleep(2);
+}
+
+static void __lcd_init(void)
+{
+    msleep(50);
+    __lcd_resync();
+
+    send_cmd(0x01); /* 화면 지우기 */
+    msleep(2);
+}
+
 static int lcd_open(struct inode *inodep, struct file *filep)
 {
     pr_info("Device driver %s is opened.\n", DEVICE_NAME);
@@ -146,6 +185,11 @@ static ssize_t lcd_write(struct file *filep,
         return -EFAULT;
     }
 
+    mutex_lock(&lcd_lock);
+
+    /* 이전 전송이 깨졌더라도 이번 화면은 정상 출력되도록 매번 복구 */
+    __lcd_resync();
+
     /* Cursor to pos 0x00 (1행) */
     send_cmd(0x80);
     msleep(1);
@@ -162,6 +206,8 @@ static ssize_t lcd_write(struct file *filep,
         send_data(ksbuf[i]);
     }
 
+    mutex_unlock(&lcd_lock);
+
     return (ssize_t)len;
 }
 
@@ -169,48 +215,17 @@ static long lcd_ioctl(struct file *filep, unsigned int cmd, unsigned long data)
 {
     switch (cmd) {
     case LCD_CLEAR:
+        mutex_lock(&lcd_lock);
+        __lcd_resync();
         send_cmd(0x01);
         msleep(2);
+        mutex_unlock(&lcd_lock);
         break;
     default:
         return -ENOTTY;
     }
 
     return 0;
-}
-
-static void __lcd_init(void)
-{
-    msleep(15);
-
-    /* 1-1. 8비트 통신 모드로 강제 전환 */
-    send_cmd(0x30);
-    msleep(5);
-
-    /* 1-2. 4비트 통신 모드로 전환 */
-    send_cmd(0x02);
-    msleep(1);
-
-    /* 1-3. 4비트, 2줄, 5x8 픽셀 설정 */
-    send_cmd(0x28);
-    msleep(1);
-
-    /* 2. 디스플레이 ON, 커서 ON, 깜빡임 ON */
-    send_cmd(0x0F);
-
-    /* 3. 커서 쉬프트 설정 (오른쪽 이동) */
-    send_cmd(0x14);
-
-    /* 4. Entry mode (쓰기 시 커서 우측 이동) */
-    send_cmd(0x06);
-
-    /* clear display */
-    send_cmd(0x01);
-    msleep(2);
-
-    /* return home */
-    send_cmd(0x02);
-    msleep(2);
 }
 
 static int __init lcd_init(void)
